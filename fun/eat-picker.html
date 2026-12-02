@@ -66,6 +66,20 @@
 	}
 	#start-btn:hover { transform: scale(1.04); }
 	#start-btn:disabled { opacity: 0.4; cursor: default; transform: none; }
+	.btn-row { display: flex; gap: 14px; }
+	#poll-create-btn {
+		background: none;
+		border: 1px solid var(--accent);
+		border-radius: 999px;
+		color: var(--accent);
+		cursor: pointer;
+		font-size: 17px;
+		font-weight: 600;
+		padding: 11px 32px;
+		transition: transform 0.12s, opacity 0.12s;
+	}
+	#poll-create-btn:hover { transform: scale(1.04); }
+	#poll-create-btn:disabled { opacity: 0.4; cursor: default; transform: none; }
 
 	/* 第二层：转盘 */
 	#wheel-view { display: none; flex-direction: column; align-items: center; gap: 18px; }
@@ -112,6 +126,83 @@
 		padding: 6px 18px;
 	}
 	#back-btn:hover { color: var(--text); border-color: var(--muted); }
+
+	/* 投票视图 */
+	#poll-view { display: none; flex-direction: column; align-items: center; gap: 16px; width: min(560px, 94vw); }
+	#poll-share { display: flex; gap: 8px; width: 100%; }
+	#poll-share input {
+		flex: 1;
+		background: var(--card);
+		border: 1px solid #333842;
+		border-radius: 8px;
+		color: var(--muted);
+		font-size: 12px;
+		padding: 8px 10px;
+	}
+	#poll-share button {
+		background: var(--card);
+		border: 1px solid #333842;
+		border-radius: 8px;
+		color: var(--text);
+		cursor: pointer;
+		padding: 8px 16px;
+	}
+	#poll-options { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+	.poll-row {
+		position: relative;
+		background: var(--card);
+		border: 1px solid #333842;
+		border-radius: 10px;
+		color: var(--text);
+		cursor: pointer;
+		font-size: 15px;
+		overflow: hidden;
+		padding: 11px 14px;
+		text-align: left;
+		width: 100%;
+	}
+	.poll-row .bar {
+		position: absolute;
+		inset: 0;
+		background: rgba(232, 163, 61, 0.18);
+		transition: width 0.4s;
+	}
+	.poll-row .label { position: relative; display: flex; justify-content: space-between; align-items: center; }
+	.poll-row .left { display: flex; align-items: center; gap: 10px; }
+	.poll-row .tag {
+		background: rgba(154, 151, 144, 0.15);
+		border-radius: 999px;
+		color: var(--muted);
+		font-size: 11px;
+		padding: 2px 8px;
+		white-space: nowrap;
+	}
+	.poll-row.mine { border-color: var(--accent); }
+	.poll-row.top .bar { background: rgba(232, 163, 61, 0.34); }
+	.poll-row.top .tally { color: var(--accent); font-weight: 700; }
+	.poll-row:disabled { cursor: default; }
+	#poll-status { color: var(--muted); font-size: 14px; min-height: 20px; }
+	#poll-result { color: var(--accent); font-size: 20px; font-weight: 600; min-height: 28px; text-align: center; }
+	#poll-actions { display: flex; gap: 12px; }
+	#poll-close-btn, #poll-wheel-btn {
+		background: var(--accent);
+		border: none;
+		border-radius: 999px;
+		color: #1a1408;
+		cursor: pointer;
+		font-size: 16px;
+		font-weight: 600;
+		padding: 10px 32px;
+	}
+	#poll-back-btn {
+		background: none;
+		border: 1px solid #333842;
+		border-radius: 8px;
+		color: var(--muted);
+		cursor: pointer;
+		font-size: 14px;
+		padding: 6px 18px;
+	}
 </style>
 </head>
 <body>
@@ -120,7 +211,10 @@
 	<h1>今天吃什么</h1>
 	<div class="sub">选距离，可多选</div>
 	<div class="distance-grid" id="distance-grid"></div>
-	<button id="start-btn" disabled>去转盘 →</button>
+	<div class="btn-row">
+		<button id="start-btn" disabled>去转盘 →</button>
+		<button id="poll-create-btn" disabled>🗳️ 发起投票</button>
+	</div>
 </div>
 
 <div id="wheel-view">
@@ -132,6 +226,23 @@
 	<div id="result">&nbsp;</div>
 	<button id="spin-btn">转！</button>
 	<button id="back-btn">← 换个距离</button>
+</div>
+
+<div id="poll-view">
+	<h1 id="poll-title"></h1>
+	<div class="sub">把链接发给一起吃的人，想吃的都可以点，再点取消</div>
+	<div id="poll-share">
+		<input id="poll-link" readonly />
+		<button id="poll-copy">复制</button>
+	</div>
+	<div id="poll-options"></div>
+	<div id="poll-status"></div>
+	<div id="poll-result"></div>
+	<div id="poll-actions">
+		<button id="poll-close-btn">关票定结果</button>
+		<button id="poll-wheel-btn" style="display:none"></button>
+	</div>
+	<button id="poll-back-btn">← 回到首页</button>
 </div>
 
 <script>
@@ -150,6 +261,10 @@
 
 	const distanceView = document.getElementById("distance-view");
 	const wheelView = document.getElementById("wheel-view");
+	const pollView = document.getElementById("poll-view");
+	function showView(view) {
+		for (const v of [distanceView, wheelView, pollView]) v.style.display = v === view ? "flex" : "none";
+	}
 	const wheelTitle = document.getElementById("wheel-title");
 	const canvas = document.getElementById("wheel");
 	const ctx = canvas.getContext("2d");
@@ -172,6 +287,7 @@
 	// 第一层按钮：点击切换选中，可多选
 	const grid = document.getElementById("distance-grid");
 	const startBtn = document.getElementById("start-btn");
+	const pollCreateBtn = document.getElementById("poll-create-btn");
 	const selected = new Set();
 	for (const name of Object.keys(MENUS)) {
 		const btn = document.createElement("button");
@@ -186,31 +302,40 @@
 				btn.classList.add("selected");
 			}
 			startBtn.disabled = selected.size === 0;
+			pollCreateBtn.disabled = selected.size === 0;
 		};
 		grid.appendChild(btn);
 	}
+	function selectedNames() {
+		// 按菜单定义顺序合并选中距离的选项
+		return Object.keys(MENUS).filter((n) => selected.has(n));
+	}
 	startBtn.onclick = () => {
 		if (selected.size === 0) return;
-		// 按菜单定义顺序合并选中距离的选项
-		const names = Object.keys(MENUS).filter((n) => selected.has(n));
-		showWheel(names);
+		showWheel(selectedNames());
+	};
+	pollCreateBtn.onclick = () => {
+		if (selected.size === 0) return;
+		createPoll(selectedNames());
 	};
 
 	function showWheel(names) {
-		items = names.flatMap((n) => MENUS[n]);
+		showWheelItems(names.join(" + "), names.flatMap((n) => MENUS[n]));
+	}
+
+	function showWheelItems(title, list) {
+		items = list;
 		colors = shuffledColors(items.length);
-		wheelTitle.textContent = names.join(" + ");
+		wheelTitle.textContent = title;
 		resultEl.innerHTML = "&nbsp;";
 		rotation = 0;
-		distanceView.style.display = "none";
-		wheelView.style.display = "flex";
+		showView(wheelView);
 		drawWheel();
 	}
 
 	backBtn.onclick = () => {
 		if (spinning) return;
-		wheelView.style.display = "none";
-		distanceView.style.display = "flex";
+		showView(distanceView);
 	};
 
 	function drawWheel() {
@@ -307,6 +432,228 @@
 		const index = Math.floor(pointerAngle / arc) % n;
 		resultEl.textContent = "🍚 就吃：" + items[index];
 	}
+
+	// ── 投票模式（后端：fun/eat-poll-worker，Cloudflare Worker + Durable Object）──
+	const POLL_API = "https://eat-poll.eat-poll-worker.workers.dev";
+	const pollTitle = document.getElementById("poll-title");
+	const pollLink = document.getElementById("poll-link");
+	const pollCopy = document.getElementById("poll-copy");
+	const pollOptions = document.getElementById("poll-options");
+	const pollStatus = document.getElementById("poll-status");
+	const pollResult = document.getElementById("poll-result");
+	const pollCloseBtn = document.getElementById("poll-close-btn");
+	const pollWheelBtn = document.getElementById("poll-wheel-btn");
+	const pollBackBtn = document.getElementById("poll-back-btn");
+
+	// 设备标识：防误触重复计票（改票 = 覆盖），不做防刷
+	const deviceId = (() => {
+		let id = localStorage.getItem("eat-device");
+		if (!id) {
+			id = Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join("");
+			localStorage.setItem("eat-device", id);
+		}
+		return id;
+	})();
+
+	let pollId = null;
+	let pollTimer = null;
+	let lastPoll = null;
+
+	async function api(path, body) {
+		const response = await fetch(
+			POLL_API + path,
+			body === undefined ? {} : { method: "POST", body: JSON.stringify(body) },
+		);
+		const data = await response.json();
+		if (!response.ok) throw new Error(data.error || "HTTP " + response.status);
+		return data;
+	}
+
+	async function createPoll(names) {
+		pollCreateBtn.disabled = true;
+		try {
+			const poll = await api("/poll", {
+				title: names.join(" + "),
+				options: names.flatMap((n) => MENUS[n]),
+			});
+			enterPoll(poll);
+		} catch (error) {
+			alert("创建投票失败：" + error.message);
+		} finally {
+			pollCreateBtn.disabled = selected.size === 0;
+		}
+	}
+
+	async function joinPoll(id) {
+		try {
+			enterPoll(await api("/poll/" + id));
+		} catch (error) {
+			alert("打开投票失败：" + error.message);
+			showView(distanceView);
+		}
+	}
+
+	// 兼容 htmlpreview 式链接（已有 ?参数）：用字符串拼接而非 URLSearchParams，避免重编码原链接
+	function shareLink(id) {
+		const href = location.href.replace(/#.*$/, "");
+		if (/[?&]poll=[a-z0-9]*/.test(href)) return href.replace(/([?&]poll=)[a-z0-9]*/, "$1" + id);
+		return href + (href.includes("?") ? "&" : "?") + "poll=" + id;
+	}
+
+	function enterPoll(poll) {
+		pollId = poll.id;
+		lastPoll = poll;
+		pollTitle.textContent = "🗳️ " + poll.title;
+		pollLink.value = shareLink(poll.id);
+		pollResult.textContent = "";
+		pollWheelBtn.style.display = "none";
+		renderPoll(poll);
+		showView(pollView);
+		if (pollTimer) clearInterval(pollTimer);
+		pollTimer = setInterval(refreshPoll, 2500);
+	}
+
+	async function refreshPoll() {
+		if (!pollId) return;
+		try {
+			lastPoll = await api("/poll/" + pollId);
+			renderPoll(lastPoll);
+			if (lastPoll.closed && pollTimer) {
+				clearInterval(pollTimer);
+				pollTimer = null;
+			}
+		} catch {
+			// 网络抖动：下个周期再试
+		}
+	}
+
+	// 选项 → 距离标签反查（投票行右侧展示远近）
+	const OPTION_DISTANCE = {};
+	for (const [distance, list] of Object.entries(MENUS)) for (const option of list) OPTION_DISTANCE[option] = distance;
+
+	function myVotes(id) {
+		try {
+			const stored = JSON.parse(localStorage.getItem("eat-votes-" + id) ?? "[]");
+			return Array.isArray(stored) ? stored : [];
+		} catch {
+			return [];
+		}
+	}
+
+	function renderPoll(poll) {
+		const mine = new Set(myVotes(poll.id));
+		const counts = Object.values(poll.counts);
+		const max = Math.max(1, ...counts);
+		// 实时领先者（可并列）：有票才算
+		const lead = Math.max(0, ...counts);
+		pollOptions.innerHTML = "";
+		for (const option of poll.options) {
+			const count = poll.counts[option];
+			const leading = lead > 0 && count === lead;
+			const row = document.createElement("button");
+			row.className = "poll-row" + (mine.has(option) ? " mine" : "") + (leading ? " top" : "");
+			row.disabled = poll.closed;
+			const bar = document.createElement("div");
+			bar.className = "bar";
+			bar.style.width = (count / max) * 100 + "%";
+			const label = document.createElement("div");
+			label.className = "label";
+			const left = document.createElement("span");
+			left.className = "left";
+			const name = document.createElement("span");
+			name.textContent = option + (mine.has(option) ? " ✓" : "");
+			left.appendChild(name);
+			const distance = OPTION_DISTANCE[option];
+			if (distance) {
+				const tag = document.createElement("span");
+				tag.className = "tag";
+				tag.textContent = distance;
+				left.appendChild(tag);
+			}
+			const tally = document.createElement("span");
+			tally.className = "tally";
+			tally.textContent = count > 0 ? (leading ? "👑 " : "") + count + " 票" : "";
+			label.append(left, tally);
+			row.append(bar, label);
+			row.onclick = () => toggleVote(option);
+			pollOptions.appendChild(row);
+		}
+		pollStatus.textContent = poll.voters + " 人已投" + (poll.closed ? " · 已关票" : "");
+		pollCloseBtn.style.display = poll.closed ? "none" : "";
+		updateLiveResult(poll);
+	}
+
+	async function toggleVote(option) {
+		if (!pollId || (lastPoll && lastPoll.closed)) return;
+		const mine = new Set(myVotes(pollId));
+		if (mine.has(option)) mine.delete(option);
+		else mine.add(option);
+		localStorage.setItem("eat-votes-" + pollId, JSON.stringify([...mine]));
+		try {
+			// 每次发整组选择，服务端覆盖：点几次都是幂等的
+			lastPoll = await api("/poll/" + pollId + "/vote", { device: deviceId, options: [...mine] });
+			renderPoll(lastPoll);
+		} catch (error) {
+			alert("投票失败：" + error.message);
+		}
+	}
+
+	// 实时结果：开票期间报领先，关票后定最终；平票给转盘终裁入口
+	function updateLiveResult(poll) {
+		const lead = Math.max(0, ...Object.values(poll.counts));
+		const leaders = poll.options.filter((option) => poll.counts[option] === lead && lead > 0);
+		if (leaders.length === 1) {
+			pollResult.textContent = (poll.closed ? "🏆 就吃：" : "🏆 当前领先：") + leaders[0];
+			pollWheelBtn.style.display = "none";
+		} else if (leaders.length > 1) {
+			pollResult.textContent = "平票：" + leaders.join("、");
+			pollWheelBtn.textContent = "🎡 平票的 " + leaders.length + " 家进转盘终裁";
+			pollWheelBtn.style.display = "";
+			pollWheelBtn.onclick = () => showWheelItems("平票终裁", leaders);
+		} else if (poll.closed) {
+			pollResult.textContent = "没人投票😂直接转盘吧";
+			pollWheelBtn.textContent = "🎡 全部进转盘";
+			pollWheelBtn.style.display = "";
+			pollWheelBtn.onclick = () => showWheelItems(poll.title, poll.options);
+		} else {
+			pollResult.textContent = "";
+			pollWheelBtn.style.display = "none";
+		}
+	}
+
+	pollCloseBtn.onclick = async () => {
+		if (!pollId) return;
+		try {
+			lastPoll = await api("/poll/" + pollId + "/close", {});
+			renderPoll(lastPoll);
+		} catch (error) {
+			alert("关票失败：" + error.message);
+		}
+	};
+
+	pollCopy.onclick = async () => {
+		pollLink.select();
+		try {
+			await navigator.clipboard.writeText(pollLink.value);
+		} catch {
+			document.execCommand("copy");
+		}
+		pollCopy.textContent = "已复制";
+		setTimeout(() => (pollCopy.textContent = "复制"), 1500);
+	};
+
+	pollBackBtn.onclick = () => {
+		if (pollTimer) {
+			clearInterval(pollTimer);
+			pollTimer = null;
+		}
+		pollId = null;
+		showView(distanceView);
+	};
+
+	// 从分享链接进来：直接进投票
+	const joined = /[?&]poll=([a-z0-9]+)/.exec(location.search);
+	if (joined) joinPoll(joined[1]);
 </script>
 </body>
 </html>

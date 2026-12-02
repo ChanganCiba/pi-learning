@@ -77,6 +77,8 @@ export type CommandPort = {
 	projects(): Promise<{ name: string; path: string }[]>;
 	/** A new project at `path` on this device. */
 	createProject(name: string, path: string): Promise<void>;
+	/** A new eat poll over the distances' options (empty: all); its room id. */
+	createEatPoll(distances: string[]): Promise<string>;
 };
 
 /** What the relay needs of a session (its worker's `FeishuIngress`, the catalog). */
@@ -187,6 +189,12 @@ export class Relay {
 		switch (command.name) {
 			case "help":
 				return HELP;
+			case "eat": {
+				if (command.args[0] !== "投票")
+					return `今天吃什么？转起来：\n${EAT_WHEEL_URL}\n群里一起定：/eat 投票 [距离…]`;
+				const id = await this.#commands.createEatPoll(command.args.slice(1));
+				return `投票开喽，想吃的都点上：\n${EAT_WHEEL_URL}&poll=${id}`;
+			}
 			case "projects": {
 				const projects = await this.#commands.projects();
 				if (!projects.length) return "还没有项目。用 /project 名字 [路径] 新建一个。";
@@ -568,14 +576,19 @@ export async function batchOf(
 }
 
 /** The slash commands, with what /help says of each. */
-export const COMMANDS = ["help", "new", "projects", "project"] as const;
+export const COMMANDS = ["help", "new", "projects", "project", "eat"] as const;
 export type Command = { name: (typeof COMMANDS)[number]; args: string[] };
+
+/** The eat-picker wheel (fun/eat-picker.html), served rendered off the public repo. */
+const EAT_WHEEL_URL =
+	"https://htmlpreview.github.io/?https://github.com/ChanganCiba/pi-learning/blob/main/fun/eat-picker.html";
 
 const HELP = [
 	"可用指令：",
 	"/new [项目名] — 新建会话，这个聊天切换过去（旧会话保留在 Pi 里）",
 	"/projects — 列出项目",
 	"/project 名字 [路径] — 新建项目（默认路径：当前会话的目录）",
+	"/eat — 今天吃什么转盘；/eat 投票 [距离…] 发起投票（距离：步行/近的/中等距离/比较远的，省略全部）",
 	"/help — 本列表",
 	"其他消息直接交给 Pi。",
 ].join("\n");

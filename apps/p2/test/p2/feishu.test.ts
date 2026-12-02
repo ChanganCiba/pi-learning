@@ -225,6 +225,10 @@ function setup(initial: Binding = binding()) {
 		createProject: async (name, path) => {
 			commandCalls.push(`project:${name}:${path}`);
 		},
+		createEatPoll: async (distances) => {
+			commandCalls.push(`eatpoll:${distances.join(",")}`);
+			return "room1";
+		},
 	};
 	const commandCalls: string[] = [];
 	const relay = new Relay(
@@ -416,6 +420,12 @@ describe("feishu relay", () => {
 		assert.equal(state().bindings.g1?.session, "s2");
 		assert.deepEqual(sessions.unlinkedSessions, ["s1"]);
 		assert.match(feishu.posted[2]?.text ?? "", /已新建会话「Fresh」/);
+		// /eat replies the wheel link; /eat 投票 creates a poll room and replies its link.
+		await relay.onMessage("bot-a", feishu.say("g1", message("@Pi /eat")));
+		assert.match(feishu.posted[3]?.text ?? "", /转起来/);
+		await relay.onMessage("bot-a", feishu.say("g1", message("@Pi /eat 投票 步行 近的")));
+		assert.deepEqual(commandCalls, ["create:learning", "eatpoll:步行,近的"]);
+		assert.match(feishu.posted[4]?.text ?? "", /&poll=room1/);
 		// The command messages stay out of the next batch.
 		const wake = feishu.say("g1", message("@Pi now work"));
 		await relay.onMessage("bot-a", wake);

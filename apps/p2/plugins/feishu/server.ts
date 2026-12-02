@@ -114,6 +114,16 @@ export default defineFacet((host) => {
 			createProject: async (name, path) => {
 				await projectService.create({ name, place: { env: null, path } }, during());
 			},
+			createEatPoll: async (distances) => {
+				const response = await fetch("https://eat-poll.eat-poll-worker.workers.dev/poll", {
+					method: "POST",
+					body: JSON.stringify({ distances }),
+				});
+				// Wire input: the poll worker's JSON (fun/eat-poll-worker).
+				const data = (await response.json()) as { id?: string; error?: string };
+				if (!response.ok || typeof data.id !== "string") throw new Error(data.error ?? `HTTP ${response.status}`);
+				return data.id;
+			},
 		};
 		const relay = new Relay(
 			(bot) => fleet.value.connected(bot),

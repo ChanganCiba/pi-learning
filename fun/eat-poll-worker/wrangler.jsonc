@@ -1,0 +1,10 @@
+{
+	// 吃什么投票后端：一个 Durable Object 存一个投票房间。部署：npx wrangler deploy
+	"name": "eat-poll",
+	"main": "src/index.js",
+	"compatibility_date": "2025-01-01",
+	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["Poll"] }],
+	"durable_objects": {
+		"bindings": [{ "name": "POLL", "class_name": "Poll" }]
+	}
+}
