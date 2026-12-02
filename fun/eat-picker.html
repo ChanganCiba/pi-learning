@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>今天吃什么</title>
+<style>
+	:root {
+		--bg: #15171c;
+		--card: #1f2229;
+		--text: #e8e6e0;
+		--muted: #9a9790;
+		--accent: #e8a33d;
+	}
+	* { box-sizing: border-box; margin: 0; padding: 0; }
+	body {
+		background: var(--bg);
+		color: var(--text);
+		font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+		min-height: 100vh;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 24px;
+		padding: 24px;
+	}
+	h1 { font-size: 28px; letter-spacing: 2px; }
+	.sub { color: var(--muted); font-size: 14px; }
+
+	/* 第一层：距离选择 */
+	#distance-view { display: flex; flex-direction: column; align-items: center; gap: 24px; }
+	.distance-grid { display: grid; grid-template-columns: repeat(2, 180px); gap: 16px; }
+	.distance-btn {
+		position: relative;
+		background: var(--card);
+		border: 1px solid #333842;
+		border-radius: 14px;
+		color: var(--text);
+		cursor: pointer;
+		font-size: 18px;
+		padding: 28px 12px;
+		transition: transform 0.12s, border-color 0.12s;
+	}
+	.distance-btn:hover { transform: translateY(-2px); border-color: var(--accent); }
+	.distance-btn.selected { border-color: var(--accent); background: #2a2622; }
+	.distance-btn.selected::after {
+		content: "✓";
+		position: absolute;
+		top: 8px;
+		right: 14px;
+		color: var(--accent);
+		font-size: 16px;
+	}
+	.distance-btn .count { display: block; margin-top: 6px; color: var(--muted); font-size: 13px; }
+	#start-btn {
+		background: var(--accent);
+		border: none;
+		border-radius: 999px;
+		color: #1a1408;
+		cursor: pointer;
+		font-size: 17px;
+		font-weight: 600;
+		padding: 11px 44px;
+		transition: transform 0.12s, opacity 0.12s;
+	}
+	#start-btn:hover { transform: scale(1.04); }
+	#start-btn:disabled { opacity: 0.4; cursor: default; transform: none; }
+
+	/* 第二层：转盘 */
+	#wheel-view { display: none; flex-direction: column; align-items: center; gap: 18px; }
+	#wheel-wrap { position: relative; width: 560px; height: 560px; max-width: 92vw; max-height: 92vw; }
+	#pointer {
+		position: absolute;
+		top: -6px;
+		left: 50%;
+		transform: translateX(-50%);
+		width: 0; height: 0;
+		border-left: 14px solid transparent;
+		border-right: 14px solid transparent;
+		border-top: 24px solid var(--accent);
+		filter: drop-shadow(0 2px 3px rgba(0,0,0,0.5));
+		z-index: 2;
+	}
+	canvas { display: block; }
+	#spin-btn {
+		background: var(--accent);
+		border: none;
+		border-radius: 999px;
+		color: #1a1408;
+		cursor: pointer;
+		font-size: 18px;
+		font-weight: 600;
+		padding: 12px 48px;
+		transition: transform 0.12s, opacity 0.12s;
+	}
+	#spin-btn:hover { transform: scale(1.04); }
+	#spin-btn:disabled { opacity: 0.4; cursor: default; transform: none; }
+	#result {
+		font-size: 24px;
+		font-weight: 600;
+		min-height: 36px;
+		color: var(--accent);
+	}
+	#back-btn {
+		background: none;
+		border: 1px solid #333842;
+		border-radius: 8px;
+		color: var(--muted);
+		cursor: pointer;
+		font-size: 14px;
+		padding: 6px 18px;
+	}
+	#back-btn:hover { color: var(--text); border-color: var(--muted); }
+</style>
+</head>
+<body>
+
+<div id="distance-view">
+	<h1>今天吃什么</h1>
+	<div class="sub">选距离，可多选</div>
+	<div class="distance-grid" id="distance-grid"></div>
+	<button id="start-btn" disabled>去转盘 →</button>
+</div>
+
+<div id="wheel-view">
+	<h1 id="wheel-title"></h1>
+	<div id="wheel-wrap">
+		<div id="pointer"></div>
+		<canvas id="wheel"></canvas>
+	</div>
+	<div id="result">&nbsp;</div>
+	<button id="spin-btn">转！</button>
+	<button id="back-btn">← 换个距离</button>
+</div>
+
+<script>
+	const MENUS = {
+		"步行": ["小笼包", "重庆小面", "螺蛳粉", "板面", "附近铁锅炖", "附近牛肉火锅", "金渔川菜", "濠七糟粕醋"],
+		"近的": ["阿招鸡煲", "王繁星", "嫩牛家", "沙胆彪", "很久以前", "二胖铁锅炖", "山河屯铁锅炖", "fiveguys 汉堡"],
+		"中等距离": ["dt51糟粕醋", "dt51 云南菜", "川菜懒人业余厨房", "世纪金源新疆菜", "世纪金源寿司郎", "白塔寺悠航", "白塔寺野瓦猫云南菜"],
+		"比较远的": ["云南菜野果", "湘菜徐小黑"],
+	};
+	// 马卡龙色系，进入转盘时随机洗牌
+	const MACARON_COLORS = [
+		"#ffd1dc", "#ffe4b8", "#fff3b0", "#c9e4c5", "#b8e0e8",
+		"#cdb4db", "#ffc8a2", "#aee1cd", "#f6c6ea", "#c7ceea",
+		"#ffdfba", "#bae1ff",
+	];
+
+	const distanceView = document.getElementById("distance-view");
+	const wheelView = document.getElementById("wheel-view");
+	const wheelTitle = document.getElementById("wheel-title");
+	const canvas = document.getElementById("wheel");
+	const ctx = canvas.getContext("2d");
+	// 尺寸跟随容器，按 devicePixelRatio 渲染，Retina 下文字才清晰
+	const SIZE = Math.min(560, Math.floor(window.innerWidth * 0.92));
+	const DPR = window.devicePixelRatio || 1;
+	canvas.style.width = SIZE + "px";
+	canvas.style.height = SIZE + "px";
+	canvas.width = SIZE * DPR;
+	canvas.height = SIZE * DPR;
+	const spinBtn = document.getElementById("spin-btn");
+	const backBtn = document.getElementById("back-btn");
+	const resultEl = document.getElementById("result");
+
+	let items = [];
+	let colors = [];
+	let rotation = 0;       // 当前转盘角度（弧度）
+	let spinning = false;
+
+	// 第一层按钮：点击切换选中，可多选
+	const grid = document.getElementById("distance-grid");
+	const startBtn = document.getElementById("start-btn");
+	const selected = new Set();
+	for (const name of Object.keys(MENUS)) {
+		const btn = document.createElement("button");
+		btn.className = "distance-btn";
+		btn.innerHTML = name + '<span class="count">' + MENUS[name].length + " 个选项</span>";
+		btn.onclick = () => {
+			if (selected.has(name)) {
+				selected.delete(name);
+				btn.classList.remove("selected");
+			} else {
+				selected.add(name);
+				btn.classList.add("selected");
+			}
+			startBtn.disabled = selected.size === 0;
+		};
+		grid.appendChild(btn);
+	}
+	startBtn.onclick = () => {
+		if (selected.size === 0) return;
+		// 按菜单定义顺序合并选中距离的选项
+		const names = Object.keys(MENUS).filter((n) => selected.has(n));
+		showWheel(names);
+	};
+
+	function showWheel(names) {
+		items = names.flatMap((n) => MENUS[n]);
+		colors = shuffledColors(items.length);
+		wheelTitle.textContent = names.join(" + ");
+		resultEl.innerHTML = "&nbsp;";
+		rotation = 0;
+		distanceView.style.display = "none";
+		wheelView.style.display = "flex";
+		drawWheel();
+	}
+
+	backBtn.onclick = () => {
+		if (spinning) return;
+		wheelView.style.display = "none";
+		distanceView.style.display = "flex";
+	};
+
+	function drawWheel() {
+		const n = items.length;
+		const arc = (2 * Math.PI) / n;
+		const cx = SIZE / 2, cy = SIZE / 2, r = SIZE / 2 - 8;
+		ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+		ctx.clearRect(0, 0, SIZE, SIZE);
+		ctx.save();
+		ctx.translate(cx, cy);
+		ctx.rotate(rotation);
+		for (let i = 0; i < n; i++) {
+			const start = i * arc;
+			ctx.beginPath();
+			ctx.moveTo(0, 0);
+			ctx.arc(0, 0, r, start, start + arc);
+			ctx.closePath();
+			ctx.fillStyle = colors[i];
+			ctx.fill();
+			ctx.strokeStyle = "#15171c";
+			ctx.lineWidth = 2;
+			ctx.stroke();
+			// 文字
+			ctx.save();
+			ctx.rotate(start + arc / 2);
+			ctx.textAlign = "right";
+			ctx.fillStyle = "#5a4a42";
+			ctx.font = "600 " + (n > 14 ? 15 : n > 6 ? 17 : 19) + "px sans-serif";
+			ctx.fillText(items[i], r - 16, 6);
+			ctx.restore();
+		}
+		// 中心圆
+		ctx.beginPath();
+		ctx.arc(0, 0, 40, 0, 2 * Math.PI);
+		ctx.fillStyle = "#15171c";
+		ctx.fill();
+		ctx.restore();
+	}
+
+	// 真随机：crypto.getRandomValues，落点在圆上均匀分布，每个扇区等概率
+	function randomFloat() {
+		return crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
+	}
+
+	// Fisher-Yates 洗牌取前 n 个马卡龙色；相邻（含首尾相接）不同色
+	function shuffledColors(n) {
+		const pool = [...MACARON_COLORS];
+		for (let i = pool.length - 1; i > 0; i--) {
+			const j = Math.floor(randomFloat() * (i + 1));
+			[pool[i], pool[j]] = [pool[j], pool[i]];
+		}
+		const picked = pool.slice(0, Math.min(n, pool.length));
+		while (picked.length < n) picked.push(pool[picked.length % pool.length]);
+		if (n > 1 && picked[n - 1] === picked[0]) {
+			[picked[n - 1], picked[Math.floor(n / 2)]] = [picked[Math.floor(n / 2)], picked[n - 1]];
+		}
+		return picked;
+	}
+
+	spinBtn.onclick = () => {
+		if (spinning) return;
+		spinning = true;
+		spinBtn.disabled = true;
+		resultEl.innerHTML = "&nbsp;";
+
+		const extraTurns = 4 + Math.floor(randomFloat() * 3); // 4~6 圈
+		const target = rotation + extraTurns * 2 * Math.PI + randomFloat() * 2 * Math.PI;
+		const start = rotation;
+		const duration = 4000;
+		const t0 = performance.now();
+
+		function frame(now) {
+			const t = Math.min((now - t0) / duration, 1);
+			const eased = 1 - Math.pow(1 - t, 3); // easeOutCubic
+			rotation = start + (target - start) * eased;
+			drawWheel();
+			if (t < 1) {
+				requestAnimationFrame(frame);
+			} else {
+				spinning = false;
+				spinBtn.disabled = false;
+				announce();
+			}
+		}
+		requestAnimationFrame(frame);
+	};
+
+	function announce() {
+		// 指针在正上方（-90°）。求指针指向的扇区。
+		const n = items.length;
+		const arc = (2 * Math.PI) / n;
+		const TWO_PI = 2 * Math.PI;
+		const pointerAngle = (((-Math.PI / 2 - rotation) % TWO_PI) + TWO_PI) % TWO_PI;
+		const index = Math.floor(pointerAngle / arc) % n;
+		resultEl.textContent = "🍚 就吃：" + items[index];
+	}
+</script>
+</body>
+</html>
