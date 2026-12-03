@@ -493,11 +493,9 @@
 		}
 	}
 
-	// 兼容 htmlpreview 式链接（已有 ?参数）：用字符串拼接而非 URLSearchParams，避免重编码原链接
+	// poll id 放 hash：htmlpreview 把 ? 后的全部内容当成要抓的文件 URL，拼 &poll= 会让它抓到 404；hash 它不碰
 	function shareLink(id) {
-		const href = location.href.replace(/#.*$/, "");
-		if (/[?&]poll=[a-z0-9]*/.test(href)) return href.replace(/([?&]poll=)[a-z0-9]*/, "$1" + id);
-		return href + (href.includes("?") ? "&" : "?") + "poll=" + id;
+		return location.href.replace(/#.*$/, "").replace(/[?&]poll=[a-z0-9]*$/, "") + "#poll=" + id;
 	}
 
 	function enterPoll(poll) {
@@ -651,8 +649,8 @@
 		showView(distanceView);
 	};
 
-	// 从分享链接进来：直接进投票
-	const joined = /[?&]poll=([a-z0-9]+)/.exec(location.search);
+	// 从分享链接进来：直接进投票（新链接用 #poll=，旧的 ?poll= 也认）
+	const joined = /[#?&]poll=([a-z0-9]+)/.exec(location.hash || location.search);
 	if (joined) joinPoll(joined[1]);
 </script>
 </body>

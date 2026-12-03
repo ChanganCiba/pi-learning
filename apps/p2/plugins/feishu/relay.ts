@@ -139,20 +139,23 @@ export class Relay {
 	readonly #sessions: SessionPort;
 	readonly #commands: CommandPort;
 	readonly #state: StatePort;
+	readonly #version: string;
 	readonly #report: (error: string) => void;
 
-	/** `feishu`: bot `bot` while it is connected; `report`: a failure worth the log. */
+	/** `feishu`: bot `bot` while it is connected; `version`: what /help shows as the running code's version; `report`: a failure worth the log. */
 	constructor(
 		feishu: (bot: string) => FeishuPort | undefined,
 		sessions: SessionPort,
 		commands: CommandPort,
 		state: StatePort,
+		version: string,
 		report: (error: string) => void,
 	) {
 		this.#feishu = feishu;
 		this.#sessions = sessions;
 		this.#commands = commands;
 		this.#state = state;
+		this.#version = version;
 		this.#report = report;
 	}
 
@@ -188,12 +191,13 @@ export class Relay {
 	async #run(binding: Binding, command: Command): Promise<string> {
 		switch (command.name) {
 			case "help":
-				return HELP;
+				return `${HELP}\n版本：${this.#version}`;
 			case "eat": {
 				if (command.args[0] !== "投票")
 					return `今天吃什么？转起来：\n${EAT_WHEEL_URL}\n群里一起定：/eat 投票 [距离…]`;
 				const id = await this.#commands.createEatPoll(command.args.slice(1));
-				return `投票开喽，想吃的都点上：\n${EAT_WHEEL_URL}&poll=${id}`;
+				// #poll= 而非 &poll=：htmlpreview 把 ? 后的全部内容当成要抓的文件 URL，& 拼接会让它抓到 404
+				return `投票开喽，想吃的都点上：\n${EAT_WHEEL_URL}#poll=${id}`;
 			}
 			case "projects": {
 				const projects = await this.#commands.projects();

@@ -243,6 +243,7 @@ function setup(initial: Binding = binding()) {
 				state = draft;
 			},
 		},
+		"abc1234",
 		(error) => errors.push(error),
 	);
 	return { feishu, sessions, relay, offline, errors, commandCalls, state: () => state };
@@ -413,6 +414,7 @@ describe("feishu relay", () => {
 		await relay.onMessage("bot-a", feishu.say("g1", message("@Pi /help")));
 		assert.equal(sessions.delivered.length, 0);
 		assert.match(feishu.posted[0]?.text ?? "", /^可用指令：/);
+		assert.match(feishu.posted[0]?.text ?? "", /版本：abc1234/);
 		await relay.onMessage("bot-a", feishu.say("g1", message("@Pi /projects")));
 		assert.match(feishu.posted[1]?.text ?? "", /learning（\/learn）/);
 		await relay.onMessage("bot-a", feishu.say("g1", message("@Pi /new learning")));
@@ -425,7 +427,7 @@ describe("feishu relay", () => {
 		assert.match(feishu.posted[3]?.text ?? "", /转起来/);
 		await relay.onMessage("bot-a", feishu.say("g1", message("@Pi /eat 投票 步行 近的")));
 		assert.deepEqual(commandCalls, ["create:learning", "eatpoll:步行,近的"]);
-		assert.match(feishu.posted[4]?.text ?? "", /&poll=room1/);
+		assert.match(feishu.posted[4]?.text ?? "", /#poll=room1/);
 		// The command messages stay out of the next batch.
 		const wake = feishu.say("g1", message("@Pi now work"));
 		await relay.onMessage("bot-a", wake);

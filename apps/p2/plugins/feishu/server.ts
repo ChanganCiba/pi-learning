@@ -1,6 +1,7 @@
 // The feishu plugin's server facet: the owner's bots (fleet.ts, credentials in `<data>/feishu.json`), the links of
 // sessions to chats with their cursors and pending replies (persisted), the relay between them (relay.ts), and the
 // owner's `Feishu` view. A linked session stays where it is: this bridge is the owner's own.
+import { execSync } from "node:child_process";
 import { num, obj, str } from "@earendil-works/pi-schema";
 import {
 	BACKGROUND_CONTEXT,
@@ -52,6 +53,15 @@ const CHECK_MS = 15_000;
 
 /** A failure of the bridge, in the server's log (as the sibling bridges report theirs). */
 const report = (error: string) => console.error("p2 feishu:", error);
+
+/** The running code's version for /help: the checkout's commit, `-dirty` when uncommitted; run from no checkout, "unknown". */
+function codeVersion(): string {
+	try {
+		return execSync("git describe --always --dirty", { encoding: "utf8" }).trim();
+	} catch {
+		return "unknown";
+	}
+}
 
 export default defineFacet((host) => {
 	host.serve(FeishuStore, (_params, self) => {
@@ -134,6 +144,7 @@ export default defineFacet((host) => {
 				value: () => state.value as RelayState,
 				change: (update) => state.change((draft) => update(draft as RelayState), during()),
 			},
+			codeVersion(),
 			report,
 		);
 		self.onLive(async (ctx) => {
